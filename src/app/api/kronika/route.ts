@@ -361,7 +361,8 @@ export async function GET(req: NextRequest) {
   const buffer = await Packer.toBuffer(doc);
   const uint8 = new Uint8Array(buffer);
 
-  const filename = `kronika-tj-dolany-${periodLabel.replace(/\s+/g, "-").toLowerCase()}.docx`;
+  // Header values must be Latin-1, so no Czech month names here
+  const filename = `kronika-tj-dolany-${dateFrom.slice(0, month ? 7 : 4)}.docx`;
 
   return new NextResponse(uint8, {
     headers: {
