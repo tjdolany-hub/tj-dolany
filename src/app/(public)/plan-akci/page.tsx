@@ -1,4 +1,5 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createPublicClient, createServiceClient } from "@/lib/supabase/server";
+import { assertLoaded } from "@/lib/supabase/query";
 import type { Metadata } from "next";
 import PlanAkciClient from "./PlanAkciClient";
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PlanAkciPage() {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   // Service client bypasses RLS — calendar must show ALL events (including private rentals)
   const serviceClient = await createServiceClient();
   const now = new Date().toISOString();
@@ -24,7 +25,7 @@ export default async function PlanAkciPage() {
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
   const endOfNextYear = `${new Date().getFullYear() + 1}-12-31T23:59:59.999Z`;
 
-  const [{ data: upcoming }, { data: allEvents }, { data: schedule }] = await Promise.all([
+  const [upcomingResult, allEventsResult, scheduleResult] = await Promise.all([
     // Next 5 upcoming TJ events only (akce + zapas, not volne/pronajem)
     supabase
       .from("calendar_events")
@@ -50,11 +51,13 @@ export default async function PlanAkciPage() {
       .order("day_of_week", { ascending: true }),
   ]);
 
+  assertLoaded("plan-akci", { upcoming: upcomingResult, allEvents: allEventsResult, schedule: scheduleResult });
+
   return (
     <PlanAkciClient
-      upcoming={upcoming ?? []}
-      allEvents={allEvents ?? []}
-      schedule={schedule ?? []}
+      upcoming={upcomingResult.data ?? []}
+      allEvents={allEventsResult.data ?? []}
+      schedule={scheduleResult.data ?? []}
     />
   );
 }

@@ -115,12 +115,6 @@ export default function Footer() {
             <Image src="/sponsors/carbeat.png" alt="CarBeat.cz" width={20} height={20} className="rounded" />
             <span className="font-semibold">CarBeat.cz</span>
           </a>
-          <Link
-            href="/login"
-            className="text-xs text-gray-400 hover:text-white transition-colors"
-          >
-            Správa webu
-          </Link>
         </div>
       </div>
     </footer>

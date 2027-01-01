@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePublicPages } from "@/lib/revalidate";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
 import { z } from "zod";
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }

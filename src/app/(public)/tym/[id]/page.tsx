@@ -1,17 +1,28 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient, createServiceClient } from "@/lib/supabase/server";
+import { toPublicPlayer } from "@/lib/public-players";
 import { notFound } from "next/navigation";
+import { z } from "zod";
+import { assertLoaded } from "@/lib/supabase/query";
 import type { Metadata } from "next";
 import { getSeasonForDate } from "@/lib/utils";
 import PlayerDetailClient from "./PlayerDetailClient";
 
 export const revalidate = 3600;
 
+// Empty list = pages are rendered on first visit and then cached; without this export the route is never cached.
+export function generateStaticParams() {
+  return [];
+}
+
 // Cached so generateMetadata and the page share a single players query per request.
 const getPlayer = cache(async (id: string) => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("players").select("*").eq("id", id).single();
-  return data;
+  if (!z.guid().safeParse(id).success) return null;
+  const service = await createServiceClient();
+  const result = await service.from("players").select("*").eq("id", id).eq("active", true).maybeSingle();
+  // Throw on errors so a DB outage is never cached as a 404
+  assertLoaded("tym/[id]", { player: result });
+  return result.data ? toPublicPlayer(result.data) : null;
 });
 
 export async function generateMetadata({
@@ -47,22 +58,25 @@ export default async function PlayerDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
   const player = await getPlayer(id);
 
   if (!player) notFound();
 
   // Get all matches this player participated in
-  const { data: matchLineups } = await supabase
+  const lineupsResult = await supabase
     .from("match_lineups")
     .select("match_id, is_starter")
     .eq("player_id", id);
 
+  assertLoaded("tym/[id]", { lineups: lineupsResult });
+  const matchLineups = lineupsResult.data;
+
   const matchIds = (matchLineups ?? []).map((l) => l.match_id);
 
   // Fetch match details, scorers, and cards for these matches
-  const [{ data: matchResults }, { data: scorers }, { data: cards }] =
+  const [matchesResult, scorersResult, cardsResult] =
     await Promise.all([
       matchIds.length > 0
         ? supabase
@@ -71,7 +85,7 @@ export default async function PlayerDetailPage({
             .in("id", matchIds)
             .is("deleted_at", null)
             .order("date", { ascending: false })
-        : Promise.resolve({ data: [] }),
+        : Promise.resolve({ data: [], error: null }),
       supabase
         .from("match_scorers")
         .select("match_id, goals")
@@ -81,6 +95,11 @@ export default async function PlayerDetailPage({
         .select("match_id, card_type")
         .eq("player_id", id),
     ]);
+
+  assertLoaded("tym/[id]", { matches: matchesResult, scorers: scorersResult, cards: cardsResult });
+  const matchResults = matchesResult.data;
+  const scorers = scorersResult.data;
+  const cards = cardsResult.data;
 
   // Build per-match data
   const matchGoals: Record<string, number> = {};
@@ -141,10 +160,14 @@ export default async function PlayerDetailPage({
   };
 
   // Fetch training attendance stats
-  const { data: trainingAttendance } = await supabase
+  const service = await createServiceClient();
+  const trainingResult = await service
     .from("training_attendance")
     .select("response, trainings!inner(season)")
     .eq("player_id", id);
+
+  assertLoaded("tym/[id]", { training: trainingResult });
+  const trainingAttendance = trainingResult.data;
 
   // Group training stats by season
   const trainingStatsMap: Record<string, { jde: number; nejde: number; neodpovedel: number; total: number }> = {};

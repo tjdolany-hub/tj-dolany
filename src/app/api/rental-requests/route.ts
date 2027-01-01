@@ -1,24 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import { z } from "zod";
 import { sendNewRequestNotification } from "@/lib/email";
-
-// ── Rate limiting (in-memory, resets on cold start) ──
-
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_MAX = 3;
-const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const timestamps = (rateLimitMap.get(ip) ?? []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW
-  );
-  if (timestamps.length >= RATE_LIMIT_MAX) return true;
-  timestamps.push(now);
-  rateLimitMap.set(ip, timestamps);
-  return false;
-}
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 
 // ── Schemas ──
 
@@ -27,15 +12,15 @@ const requestSchema = z.object({
   event_name: z.string().max(100).nullable().optional(),
   organizer: z.string().max(100).nullable().optional(),
   is_public: z.boolean().default(false),
-  location: z.string().min(1, "Místo je povinné"),
-  date: z.string().min(1, "Datum je povinné"),
-  end_date: z.string().nullable().optional(),
-  time: z.string().nullable().optional(),
-  time_to: z.string().nullable().optional(),
+  location: z.string().min(1, "Místo je povinné").max(200),
+  date: z.string().min(1, "Datum je povinné").max(40),
+  end_date: z.string().max(40).nullable().optional(),
+  time: z.string().max(20).nullable().optional(),
+  time_to: z.string().max(20).nullable().optional(),
   all_day: z.boolean().default(false),
   contact_name: z.string().max(100).nullable().optional(),
   contact_phone: z.string().max(20).nullable().optional(),
-  contact_email: z.string().email("Neplatný email").nullable().optional(),
+  contact_email: z.string().email("Neplatný email").max(254).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
 });
@@ -43,12 +28,7 @@ const requestSchema = z.object({
 // ── POST: Public — create a new request ──
 
 export async function POST(req: NextRequest) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown";
-
-  if (isRateLimited(ip)) {
+  if (await isRateLimited("rental", getClientIp(req), 3, 3600)) {
     return NextResponse.json(
       { error: "Příliš mnoho žádostí. Zkuste to za hodinu." },
       { status: 429 }
@@ -107,9 +87,9 @@ export async function POST(req: NextRequest) {
       contactEmail: data.contact_email || null,
       note: data.note || null,
     });
-  } catch {
+  } catch (e) {
     // Email failure should not break the request
-    console.error("Failed to send rental request notification email");
+    console.error("Failed to send rental request notification email", e);
   }
 
   return NextResponse.json({ success: true }, { status: 201 });
@@ -121,7 +101,7 @@ export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePublicPages } from "@/lib/revalidate";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import { z } from "zod";
 
 const variantEnum = z.enum(["celkem", "doma", "venku"]);
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
 // Bulk replace standings for a season+variant
 export async function PUT(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
 
   const body = await req.json();

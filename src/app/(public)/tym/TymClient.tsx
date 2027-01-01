@@ -7,6 +7,7 @@ import PlayerCard from "@/components/public/PlayerCard";
 import AnimatedSection, { StaggerContainer, StaggerItem } from "@/components/ui/AnimatedSection";
 import { POSITION_LABELS } from "@/lib/utils";
 import type { TeamEntry } from "@/lib/team-logos";
+import type { PublicPlayer } from "@/lib/public-players";
 import type { Database } from "@/types/database";
 import type { MatchEvent } from "./MatchResultsSection";
 import type { StatsEntry } from "./PlayerStatistics";
@@ -16,7 +17,6 @@ const MatchResultsSection = dynamic(() => import("./MatchResultsSection"));
 const PlayerStatisticsSection = dynamic(() => import("./PlayerStatistics"));
 const LeagueTableSection = dynamic(() => import("./LeagueTable"));
 
-type Player = Database["public"]["Tables"]["players"]["Row"];
 type Draw = Database["public"]["Tables"]["season_draws"]["Row"];
 type MatchResult = Database["public"]["Tables"]["match_results"]["Row"] & {
   articles?: { slug: string } | null;
@@ -39,7 +39,7 @@ export default function TymClient({
   trainingLeaderboard = [],
   teams,
 }: {
-  players: Player[];
+  players: PublicPlayer[];
   draws: Draw[];
   matches: MatchResult[];
   playerStats?: PlayerStats;
@@ -136,7 +136,7 @@ export default function TymClient({
                     first_name={player.first_name}
                     last_name={player.last_name}
                     nickname={player.nickname}
-                    birth_date={player.birth_date}
+                    age={player.age}
                     position={player.position}
                     number={player.number}
                     photo={player.photo}

@@ -66,7 +66,7 @@ The repo runs on Windows; the default shell is PowerShell. When invoking CLI too
 
 ### Client/Server Component Pattern
 
-Server pages (`page.tsx`) fetch data from Supabase, then pass serializable data to client components (`*Client.tsx`) that live alongside them. Example: `tym/page.tsx` → `tym/TymClient.tsx`. Public pages use `revalidate = 3600` (1 hour) for ISR — admin mutations call `revalidatePublicPages()` from `src/lib/revalidate.ts` to invalidate the cache immediately.
+Server pages (`page.tsx`) fetch data from Supabase, then pass serializable data to client components (`*Client.tsx`) that live alongside them. Example: `tym/page.tsx` → `tym/TymClient.tsx`. Public pages use `revalidate = 3600` (1 hour) for ISR — admin mutations call `revalidatePublicPages()` from `src/lib/revalidate.ts` to invalidate the cache immediately. **Public pages must use `createPublicClient()`** (or `createServiceClient()` with explicit filters) — the cookie-based `createClient()` makes the route dynamic and silently disables caching. Dynamic routes (`[slug]`, `[id]`) also need `generateStaticParams()`. Check query errors with `assertLoaded()` so a DB outage is not cached as an empty page or 404.
 
 `TymClient.tsx` is the orchestrator for the tým page — it renders the squad section inline and lazy-loads heavy sub-sections via `next/dynamic`: `MatchResultsSection.tsx`, `PlayerStatistics.tsx`, `LeagueTable.tsx`.
 
@@ -91,7 +91,7 @@ Two roles in `public.profiles.role`: `admin` | `editor`.
 
 Enforcement layers:
 
-1. **API routes** — admin-only endpoints call `requireAdmin()` from `src/lib/auth.ts` (returns 403 early). Regular authenticated endpoints use `getSession()`. Admin-only endpoints today: `POST/PATCH/DELETE /api/users/*`, `POST /api/users/[id]/reset-password`, `PUT/DELETE /api/rental-requests/[id]`, `DELETE /api/trash/[id]`.
+1. **API routes** — admin-only endpoints call `requireAdmin()` from `src/lib/auth.ts` (returns 403 early). Regular authenticated endpoints use `getSession()` or `getStaffUser(supabase)` — never bare `supabase.auth.getUser()`, which also accepts accounts without a `profiles` row. Admin-only endpoints today: `POST/PATCH/DELETE /api/users/*`, `POST /api/users/[id]/reset-password`, `PUT/DELETE /api/rental-requests/[id]`, `DELETE /api/trash/[id]`.
 2. **Client UI** — `useIsAdmin()` / `useAdminSession()` from `src/components/admin/AdminRoleContext` hide admin-only actions. Sidebar `NAV` items with `adminOnly: true` are filtered out for editors.
 3. **Database RLS** — migration 024 tightened `profiles`: authenticated users can SELECT all and UPDATE only their own row; role/insert/delete is funnelled through service_role API routes. Other admin tables still use blanket `authenticated` policies — defense-in-depth for admin-only operations relies on app-level `requireAdmin()`, not RLS.
 
@@ -230,9 +230,9 @@ Manually maintained in `src/types/database.ts` (not auto-generated from Supabase
 
 ### Migrations
 
-SQL migrations in `supabase/migrations/` (001–029). Run via Supabase CLI: `SUPABASE_ACCESS_TOKEN=... npx supabase db query --linked -f path/to/file.sql`. Project is linked to ref `qntvgaruysxgivospeoi`. Schema is SQL-first, not ORM-generated.
+SQL migrations in `supabase/migrations/` (001–031). Run via Supabase CLI: `SUPABASE_ACCESS_TOKEN=... npx supabase db query --linked -f path/to/file.sql`. Project is linked to ref `qntvgaruysxgivospeoi`. Schema is SQL-first, not ORM-generated.
 
-Migration status: **026** (trigger blocking `profiles.role` self-escalation) — ✅ applied to prod. **027** (restrict content writes to `service_role` + `deleted_at` on public SELECT) — ✅ applied to prod (2026-07-02). **028** (`app_settings` / active season) — ✅ applied to prod. **029** (`site_visits` visitor counter) — ✅ applied to prod (2026-09-13, via SQL editor). All content tables now expose exactly: `Auth users can read all …` (SELECT authenticated), `Public can read …` (SELECT public), `Service role can manage …` (ALL service_role) — direct PostgREST writes by editors are blocked; every mutation must go through a `createServiceClient()` API route.
+Migration status: **026** (trigger blocking `profiles.role` self-escalation) — ✅ applied to prod. **027** (restrict content writes to `service_role` + `deleted_at` on public SELECT) — ✅ applied to prod (2026-07-02). **028** (`app_settings` / active season) — ✅ applied to prod. **029** (`site_visits` visitor counter) — ✅ applied to prod (2026-09-13, via SQL editor). **030** (no auto-editor profile on signup, no public photo listing, shared rate limiter) — ✅ applied to prod (2027-01-01, via SQL editor). **031** (attendance + birth dates hidden from anon, photo writes via service role only) — ⏳ not applied, **only after the matching code is deployed**. All content tables now expose exactly: `Auth users can read all …` (SELECT authenticated), `Public can read …` (SELECT public), `Service role can manage …` (ALL service_role) — direct PostgREST writes by editors are blocked; every mutation must go through a `createServiceClient()` API route.
 
 ### Active season (admin-controlled)
 
@@ -320,7 +320,7 @@ Homepage H2 section headings use `font-extrabold` **without** the red bar decora
 
 ### Email System
 
-`src/lib/email.ts` uses Resend to send transactional emails. Currently sends from `onboarding@resend.dev` (temporary until tjdolany.net domain is verified in Resend — then change to `noreply@tjdolany.net`). Reply-to is `tjdolany@gmail.com`. Note: public contact email on O klubu page is `tjdolany@seznam.cz` (different from admin/system email). Two email types: new rental request notification (to admin) and approval/rejection notification (to requester). Note: `onboarding@resend.dev` can only send to the Resend account owner's email.
+`src/lib/email.ts` uses Resend to send transactional emails. Currently sends from `onboarding@resend.dev` (temporary until tjdolany.net domain is verified in Resend — then set the `EMAIL_FROM` env var). Always send via `sendEmail()`, which throws on Resend errors. Reply-to is `tjdolany@gmail.com`. Note: public contact email on O klubu page is `tjdolany@seznam.cz` (different from admin/system email). Two email types: new rental request notification (to admin) and approval/rejection notification (to requester). Note: `onboarding@resend.dev` can only send to the Resend account owner's email.
 
 ### Rental Request Workflow
 
@@ -358,6 +358,7 @@ Required in `.env.local`:
 - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (server-only)
 - `NEXT_PUBLIC_SITE_URL` — Production URL (https://tjdolany.net)
 - `RESEND_API_KEY` — Resend email service API key
+- `EMAIL_FROM` — optional sender, e.g. `TJ Dolany <noreply@tjdolany.net>`; set after the domain is verified in Resend (default `onboarding@resend.dev`)
 - `CRON_SECRET` — Bearer token for cron job authentication
 - `SUPABASE_ACCESS_TOKEN` — Supabase CLI access token (for running migrations)
 

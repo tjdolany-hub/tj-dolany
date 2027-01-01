@@ -22,9 +22,12 @@ export default async function AdminLayout({
     .from("profiles")
     .select("role")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
 
-  const role: AdminRole = (profile?.role === "admin" ? "admin" : "editor");
+  // An auth account without a profile is not staff
+  if (!profile) redirect("/");
+
+  const role: AdminRole = (profile.role === "admin" ? "admin" : "editor");
 
   return (
     <AdminRoleProvider role={role} userId={user.id}>

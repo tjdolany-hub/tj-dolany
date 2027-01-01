@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 
 // GET: training attendance stats per player, optionally filtered by season
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
   // Internal attendance data — require a session (only the admin panel uses this).
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);

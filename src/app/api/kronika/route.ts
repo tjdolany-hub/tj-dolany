@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import sharp from "sharp";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import {
   Document,
   Packer,
@@ -25,7 +27,7 @@ function isAllowedImageUrl(raw: string): boolean {
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }
@@ -42,7 +44,7 @@ export async function GET(req: NextRequest) {
   if (year && month) {
     const m = parseInt(month);
     dateFrom = `${year}-${String(m).padStart(2, "0")}-01`;
-    dateTo = `${year}-${String(m + 1).padStart(2, "0")}-01`;
+    dateTo = m === 12 ? `${parseInt(year) + 1}-01-01` : `${year}-${String(m + 1).padStart(2, "0")}-01`;
   } else if (year) {
     dateFrom = `${year}-01-01`;
     dateTo = `${parseInt(year) + 1}-01-01`;
@@ -278,14 +280,18 @@ export async function GET(req: NextRequest) {
       try {
         const response = await fetch(img.url);
         if (!response.ok) continue;
-        const buffer = Buffer.from(await response.arrayBuffer());
+        // Photos are stored as WebP, which Word can't be relied on to show
+        const { data: buffer, info } = await sharp(Buffer.from(await response.arrayBuffer()))
+          .resize({ width: 1000, height: 700, fit: "inside" })
+          .jpeg({ quality: 85 })
+          .toBuffer({ resolveWithObject: true });
 
         sections.push(
           new Paragraph({
             children: [
               new ImageRun({
                 data: buffer,
-                transformation: { width: 500, height: 350 },
+                transformation: { width: Math.round(info.width / 2), height: Math.round(info.height / 2) },
                 type: "jpg",
               }),
             ],

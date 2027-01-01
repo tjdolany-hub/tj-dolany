@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient, createServiceClient } from "@/lib/supabase/server";
+import { toPublicPlayer } from "@/lib/public-players";
 import { getActiveSeason } from "@/lib/settings";
 import { queryWithRetry, assertLoaded } from "@/lib/supabase/query";
 import type { Metadata } from "next";
@@ -16,19 +17,22 @@ export const metadata: Metadata = {
 };
 
 export default async function TymPage() {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
+
+  // Birth dates and attendance are not readable with the anon key; only ages and totals leave the server
+  const service = await createServiceClient();
 
   const currentSeason = await getActiveSeason(supabase);
 
   const [
     playersResult, drawsResult, matchesResult,
-    { data: matchScorersDetailed }, { data: matchCardsDetailed },
-    { data: oppScorers }, { data: oppCards },
-    { data: teamsData }, { data: leagueStandings },
-    allSeasonStatsResult, { data: currentSeasonStats },
-    { data: trainingAtt },
+    scorersResult, cardsResult,
+    oppScorersResult, oppCardsResult,
+    teamsResult, standingsResult,
+    allSeasonStatsResult, currentStatsResult,
+    trainingResult,
   ] = await Promise.all([
-    queryWithRetry("tym/players", () => supabase
+    queryWithRetry("tym/players", () => service
       .from("players")
       .select("*")
       .eq("active", true)
@@ -63,14 +67,26 @@ export default async function TymPage() {
       .from("player_season_stats")
       .select("player_id, matches, goals, yellows, reds")
       .eq("season", currentSeason)),
-    queryWithRetry("tym/training_attendance", () => supabase
+    queryWithRetry("tym/training_attendance", () => service
       .from("training_attendance")
       .select("player_id, response, trainings!inner(season)")
       .eq("trainings.season", currentSeason)),
   ]);
 
-  assertLoaded("tym", { players: playersResult, draws: drawsResult, matches: matchesResult, stats: allSeasonStatsResult });
-  const players = playersResult.data;
+  assertLoaded("tym", {
+    players: playersResult, draws: drawsResult, matches: matchesResult, stats: allSeasonStatsResult,
+    scorers: scorersResult, cards: cardsResult, oppScorers: oppScorersResult, oppCards: oppCardsResult,
+    teams: teamsResult, standings: standingsResult, currentStats: currentStatsResult, training: trainingResult,
+  });
+  const matchScorersDetailed = scorersResult.data;
+  const matchCardsDetailed = cardsResult.data;
+  const oppScorers = oppScorersResult.data;
+  const oppCards = oppCardsResult.data;
+  const teamsData = teamsResult.data;
+  const leagueStandings = standingsResult.data;
+  const currentSeasonStats = currentStatsResult.data;
+  const trainingAtt = trainingResult.data;
+  const players = (playersResult.data ?? []).map(toPublicPlayer);
   const draws = drawsResult.data;
   const matches = matchesResult.data;
   const allSeasonStats = allSeasonStatsResult.data;
@@ -184,7 +200,7 @@ export default async function TymPage() {
 
   return (
     <TymClient
-      players={players ?? []}
+      players={players}
       draws={draws ?? []}
       matches={matches ?? []}
       playerStats={playerStats}

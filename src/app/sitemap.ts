@@ -1,14 +1,15 @@
 import type { MetadataRoute } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/server";
+import { assertLoaded } from "@/lib/supabase/query";
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || "https://tjdolany.net";
 
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
-  const [{ data: articles }, { data: players }] = await Promise.all([
+  const [articlesResult, playersResult] = await Promise.all([
     supabase
       .from("articles")
       .select("slug")
@@ -16,6 +17,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .is("deleted_at", null),
     supabase.from("players").select("id").eq("active", true),
   ]);
+
+  assertLoaded("sitemap", { articles: articlesResult, players: playersResult });
+  const articles = articlesResult.data;
+  const players = playersResult.data;
 
   const now = new Date();
 

@@ -2,31 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceClient } from "@/lib/supabase/server";
 import { sendPasswordResetEmail } from "@/lib/email";
-
-// ── Rate limiting (in-memory, resets on cold start) ──
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_MAX = 5;
-const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
-
-function isRateLimited(key: string): boolean {
-  const now = Date.now();
-  const timestamps = (rateLimitMap.get(key) ?? []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW,
-  );
-  if (timestamps.length >= RATE_LIMIT_MAX) return true;
-  timestamps.push(now);
-  rateLimitMap.set(key, timestamps);
-  return false;
-}
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email("Neplatný e-mail").max(254),
 });
 
 export async function POST(req: NextRequest) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (isRateLimited(ip)) {
+  if (await isRateLimited("reset-ip", getClientIp(req), 5, 3600)) {
     return NextResponse.json(
       { error: "Příliš mnoho žádostí. Zkuste to později." },
       { status: 429 },
@@ -52,7 +35,8 @@ export async function POST(req: NextRequest) {
     .eq("email", parsed.data.email)
     .single();
 
-  if (profile) {
+  // Per-address cap stops inbox flooding from many IPs; answered as success so it reveals nothing.
+  if (profile && !(await isRateLimited("reset-email", profile.email, 5, 3600))) {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://tjdolany.net";
     const { data: link } = await admin.auth.admin.generateLink({
       type: "recovery",

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/server";
 import { getActiveSeason } from "@/lib/settings";
 import { queryWithRetry, assertLoaded } from "@/lib/supabase/query";
 import HomeClient from "./HomeClient";
@@ -6,7 +6,7 @@ import HomeClient from "./HomeClient";
 export const revalidate = 3600;
 
 export default async function HomePage() {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
   const now = new Date().toISOString();
   const currentSeason = await getActiveSeason(supabase);

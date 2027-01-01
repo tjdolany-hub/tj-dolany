@@ -31,10 +31,6 @@ export default function AdminTeamsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetchTeams();
-  }, []);
-
   async function fetchTeams() {
     setLoading(true);
     const res = await fetch("/api/teams");
@@ -42,6 +38,10 @@ export default function AdminTeamsPage() {
     setTeams(data);
     setLoading(false);
   }
+
+  useEffect(() => {
+    fetchTeams();
+  }, []);
 
   function updateForm(updates: Partial<typeof form>) {
     setSaved(false);
