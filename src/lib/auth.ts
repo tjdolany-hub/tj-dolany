@@ -20,6 +20,27 @@ export interface SessionContext {
 }
 
 /**
+ * Drop-in for `supabase.auth.getUser()` in API routes: also requires a row in
+ * `profiles`, so a bare auth account (e.g. self-registered) has no access.
+ */
+export async function getStaffUser(
+  supabase: SupabaseClient<Database>,
+): Promise<{ data: { user: User | null } }> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { data: { user: null } };
+
+  const admin = await createServiceClient();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", user.id)
+    .maybeSingle();
+  return { data: { user: profile ? user : null } };
+}
+
+/**
  * Load the current session and profile. Returns a NextResponse if the caller
  * is not authenticated or has no profile row (should never happen, but we
  * fail closed).

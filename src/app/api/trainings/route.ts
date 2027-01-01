@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePublicPages } from "@/lib/revalidate";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import { z } from "zod";
 import { findPlayerByName } from "@/lib/player-match";
 
@@ -8,7 +9,7 @@ import { findPlayerByName } from "@/lib/player-match";
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
   // Training attendance (who is/isn't coming) is internal — require a session.
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
@@ -50,7 +51,7 @@ const importSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }
@@ -185,7 +186,7 @@ export async function POST(req: NextRequest) {
 // DELETE: remove a training and all its attendance records
 export async function DELETE(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }

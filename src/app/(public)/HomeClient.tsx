@@ -294,7 +294,7 @@ export default function HomeClient({ articles, heroEvents, nextMatch, albums, cl
                       return clubBanner.lastMatch.articleSlug ? (
                         <Link href={`/aktuality/${clubBanner.lastMatch.articleSlug}`} className="group flex items-center gap-2">
                           {matchContent}
-                          <span className="text-[10px] text-brand-red font-medium">▸ referát</span>
+                          <span className="text-[10px] text-brand-red-light font-medium">▸ referát</span>
                         </Link>
                       ) : (
                         <Link href="/tym" className="group flex items-center gap-2">
@@ -375,9 +375,12 @@ export default function HomeClient({ articles, heroEvents, nextMatch, albums, cl
                   >
                     {featured.article_images?.[0] ? (
                       <div className="relative h-64 md:h-80 overflow-hidden">
-                        <div
-                          className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-110"
-                          style={{ backgroundImage: `url(${featured.article_images[0].url})` }}
+                        <Image
+                          src={featured.article_images[0].url}
+                          alt=""
+                          fill
+                          className="object-cover transition-transform duration-700 group-hover:scale-110"
+                          sizes="(max-width: 1024px) 100vw, 700px"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                         <div className="absolute bottom-4 left-4 right-4">

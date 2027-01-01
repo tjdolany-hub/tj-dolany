@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import sharp from "sharp";
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
 
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getStaffUser(supabase);
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -19,7 +20,8 @@ export async function POST(request: NextRequest) {
 
   const formData = await request.formData();
   const file = formData.get("file") as File | null;
-  const folder = (formData.get("folder") as string) || "general";
+  const folderInput = formData.get("folder");
+  const folder = typeof folderInput === "string" && /^[a-z0-9_-]{1,40}$/i.test(folderInput) ? folderInput : "general";
 
   if (!file) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -57,7 +59,8 @@ export async function POST(request: NextRequest) {
 
   const filename = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
 
-  const { error: uploadError } = await supabase.storage
+  const admin = await createServiceClient();
+  const { error: uploadError } = await admin.storage
     .from("photos")
     .upload(filename, webpBuffer, {
       contentType: "image/webp",
@@ -73,7 +76,7 @@ export async function POST(request: NextRequest) {
 
   const {
     data: { publicUrl },
-  } = supabase.storage.from("photos").getPublicUrl(filename);
+  } = admin.storage.from("photos").getPublicUrl(filename);
 
   return NextResponse.json({ url: publicUrl });
 }

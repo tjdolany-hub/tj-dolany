@@ -1,10 +1,17 @@
-import { Resend } from "resend";
+import { Resend, type CreateEmailOptions } from "resend";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-// Use onboarding@resend.dev until tjdolany.net domain is verified in Resend
-const FROM = "TJ Dolany <onboarding@resend.dev>";
-const ADMIN_EMAIL = "tjdolany@gmail.com";
+// onboarding@resend.dev delivers only to the Resend account owner. Once tjdolany.net
+// is verified in Resend, set EMAIL_FROM (e.g. "TJ Dolany <noreply@tjdolany.net>").
+export const FROM = process.env.EMAIL_FROM || "TJ Dolany <onboarding@resend.dev>";
+export const ADMIN_EMAIL = "tjdolany@gmail.com";
+
+/** Resend returns { error } instead of throwing — turn it into an exception so callers notice. */
+export async function sendEmail(options: CreateEmailOptions): Promise<void> {
+  const { error } = await resend.emails.send(options);
+  if (error) throw new Error(`Resend: ${error.message}`);
+}
 
 interface RentalRequestData {
   eventType: "pronajem" | "volne";
@@ -70,8 +77,8 @@ export async function sendNewRequestNotification(data: RentalRequestData) {
       <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Název:</td><td>${escapeHtml(title)}</td></tr>
       ${data.organizer ? `<tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Pořadatel:</td><td>${escapeHtml(data.organizer)}</td></tr>` : ""}
       <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Datum:</td><td>${dateStr}${endDateStr ? ` – ${endDateStr}` : ""}</td></tr>
-      <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Čas:</td><td>${timeStr}</td></tr>
-      <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Místo:</td><td>${formatLocation(data.location)}</td></tr>
+      <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Čas:</td><td>${escapeHtml(timeStr)}</td></tr>
+      <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Místo:</td><td>${escapeHtml(formatLocation(data.location))}</td></tr>
       <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Veřejná:</td><td>${data.isPublic ? "Ano" : "Ne"}</td></tr>
     </table>
     ${data.contactName || data.contactPhone || data.contactEmail ? `
@@ -85,7 +92,7 @@ export async function sendNewRequestNotification(data: RentalRequestData) {
     <p style="margin-top:24px;color:#666;">Žádost můžete schválit nebo zamítnout v <a href="https://tjdolany.net/admin/events">administraci</a>.</p>
   `;
 
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     replyTo: ADMIN_EMAIL,
     to: ADMIN_EMAIL,
@@ -122,7 +129,7 @@ export async function sendRequestStatusNotification(
     <p style="margin-top:24px;color:#666;">TJ Dolany — tjdolany.net</p>
   `;
 
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     replyTo: ADMIN_EMAIL,
     to,
@@ -153,7 +160,7 @@ export async function sendUserInviteEmail(
     <p style="margin-top:24px;color:#666;">TJ Dolany — tjdolany.net</p>
   `;
 
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     replyTo: ADMIN_EMAIL,
     to,
@@ -172,7 +179,7 @@ export async function sendPasswordResetEmail(to: string, resetLink: string) {
     <p style="margin-top:24px;color:#666;">TJ Dolany — tjdolany.net</p>
   `;
 
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     replyTo: ADMIN_EMAIL,
     to,

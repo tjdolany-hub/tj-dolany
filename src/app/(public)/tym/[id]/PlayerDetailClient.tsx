@@ -5,9 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { POSITION_COLORS, POSITION_LABELS, formatDateShort } from "@/lib/utils";
-import type { Database } from "@/types/database";
-
-type Player = Database["public"]["Tables"]["players"]["Row"];
+import type { PublicPlayer } from "@/lib/public-players";
 
 interface SeasonStats {
   season: string;
@@ -41,12 +39,6 @@ interface TrainingStat {
   rate: number;
 }
 
-function calcAge(birthDate: string): number {
-  return Math.floor(
-    (Date.now() - new Date(birthDate).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-  );
-}
-
 export default function PlayerDetailClient({
   player,
   seasonStats,
@@ -55,7 +47,7 @@ export default function PlayerDetailClient({
   trainingStats = [],
   trainingTotals = { jde: 0, nejde: 0, neodpovedel: 0, total: 0 },
 }: {
-  player: Player;
+  player: PublicPlayer;
   seasonStats: SeasonStats[];
   matchHistory: MatchEntry[];
   totals: { matches: number; goals: number; yellows: number; reds: number };
@@ -123,9 +115,9 @@ export default function PlayerDetailClient({
             <span className={`text-xs font-bold px-3 py-1 rounded-full ${posColor}`}>
               {posLabel}
             </span>
-            {player.birth_date && (
+            {player.age != null && (
               <span className="text-sm text-text-muted">
-                {calcAge(player.birth_date)} let
+                {player.age} let
               </span>
             )}
           </div>

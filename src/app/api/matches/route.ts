@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePublicPages } from "@/lib/revalidate";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getStaffUser } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { recomputeSeasonStats, getSeasonForDate } from "@/lib/stats";
 import { z } from "zod";
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getStaffUser(supabase);
   if (!user) {
     return NextResponse.json({ error: "Nepřihlášen" }, { status: 401 });
   }
@@ -199,8 +200,19 @@ export async function POST(req: NextRequest) {
 
     await logAudit(admin, { userId: user.id, userEmail: user.email ?? "", action: "create", entityType: "match", entityId: match.id, entityTitle: `${match.is_home ? "TJ Dolany" : match.opponent} vs ${match.is_home ? match.opponent : "TJ Dolany"}` });
 
-    // Auto-create calendar event for home matches
-    if (match.is_home) {
+    // Auto-create calendar event for home matches, unless the fixture is already there
+    const kickoff = new Date(match.date).getTime();
+    const halfDay = 12 * 60 * 60 * 1000;
+    const { data: existingEvents } = await admin
+      .from("calendar_events")
+      .select("id")
+      .eq("event_type", "zapas")
+      .ilike("title", "Dolany -%")
+      .is("deleted_at", null)
+      .gte("date", new Date(kickoff - halfDay).toISOString())
+      .lte("date", new Date(kickoff + halfDay).toISOString())
+      .limit(1);
+    if (match.is_home && !existingEvents?.length) {
       await admin.from("calendar_events").insert({
         title: `Dolany - ${match.opponent}`,
         date: match.date,

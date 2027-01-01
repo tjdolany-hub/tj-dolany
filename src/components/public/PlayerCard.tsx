@@ -12,7 +12,7 @@ interface PlayerCardProps {
   first_name?: string | null;
   last_name?: string | null;
   nickname?: string | null;
-  birth_date?: string | null;
+  age?: number | null;
   position: string;
   number?: number | null;
   photo?: string | null;
@@ -22,17 +22,13 @@ interface PlayerCardProps {
   priority?: boolean;
 }
 
-function calcAge(birthDate: string): number {
-  return Math.floor((Date.now() - new Date(birthDate).getTime()) / (365.25 * 24 * 60 * 60 * 1000));
-}
-
 export default function PlayerCard({
   id,
   name,
   first_name,
   last_name,
   nickname,
-  birth_date,
+  age,
   position,
   number,
   photo,
@@ -87,8 +83,8 @@ export default function PlayerCard({
               {posLabel}
             </span>
           </div>
-          {birth_date && (
-            <p className="text-[11px] text-text-muted mt-1">{calcAge(birth_date)} let</p>
+          {age != null && (
+            <p className="text-[11px] text-text-muted mt-1">{age} let</p>
           )}
           {stats && (stats.matches > 0 || stats.goals > 0 || stats.yellows > 0 || stats.reds > 0) && (
             <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px] text-text-muted">

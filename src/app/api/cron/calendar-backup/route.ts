@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { Resend } from "resend";
+import { ADMIN_EMAIL, FROM, sendEmail } from "@/lib/email";
 import PDFDocument from "pdfkit";
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -212,7 +212,7 @@ export async function GET(request: Request) {
     const endStr = endDate.toISOString();
 
     // Fetch calendar events
-    const { data: calEvents } = await supabase
+    const { data: calEvents, error: calError } = await supabase
       .from("calendar_events")
       .select("id, title, date, end_date, all_day, event_type, location, organizer")
       .is("deleted_at", null)
@@ -221,9 +221,13 @@ export async function GET(request: Request) {
       .order("date", { ascending: true });
 
     // Fetch weekly schedule
-    const { data: schedule } = await supabase
+    const { data: schedule, error: scheduleError } = await supabase
       .from("weekly_schedule")
       .select("id, day_of_week, title, time_from, time_to, location, organizer, valid_from, valid_to");
+
+    if (calError || scheduleError) {
+      throw new Error(`Načtení dat selhalo: ${(calError ?? scheduleError)?.message}`);
+    }
 
     const scheduleEvents = getScheduleEvents(
       (schedule || []) as ScheduleEntry[],
@@ -242,13 +246,12 @@ export async function GET(request: Request) {
     const pdfBuffer = await generatePDF(allEvents, periodLabel);
 
     // Send email
-    const resend = new Resend(process.env.RESEND_API_KEY);
     const fileName = `tj-dolany-akce-${now.toISOString().slice(0, 10)}.pdf`;
 
-    await resend.emails.send({
-      from: "TJ Dolany <onboarding@resend.dev>",
-      replyTo: "tjdolany@gmail.com",
-      to: "tjdolany@gmail.com",
+    await sendEmail({
+      from: FROM,
+      replyTo: ADMIN_EMAIL,
+      to: ADMIN_EMAIL,
       subject: `Týdenní záloha akcí TJ Dolany — ${formatDate(now.toISOString())}`,
       html: `
         <h2>Týdenní záloha plánu akcí</h2>

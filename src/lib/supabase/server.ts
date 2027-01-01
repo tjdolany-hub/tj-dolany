@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 
@@ -27,10 +28,18 @@ export async function createClient() {
   );
 }
 
-export async function createServiceClient() {
-  const { createClient: createSupabaseClient } = await import(
-    "@supabase/supabase-js"
+/**
+ * Cookie-less anon client for public pages. Reading cookies (createClient above)
+ * makes a route dynamic and silently disables its `revalidate` caching.
+ */
+export function createPublicClient() {
+  return createSupabaseClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
+}
+
+export async function createServiceClient() {
   return createSupabaseClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!

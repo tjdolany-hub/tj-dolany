@@ -85,6 +85,8 @@ export default function RentalRequestsTab({
       body: JSON.stringify({ status, admin_note: actionNote || null }),
     });
     if (res.ok) {
+      const result = await res.json().catch(() => null);
+      if (result?.warning) alert(result.warning);
       setActionNote("");
       setExpandedId(null);
       loadRequests();

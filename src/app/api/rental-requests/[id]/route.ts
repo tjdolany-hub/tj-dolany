@@ -119,25 +119,28 @@ export async function PUT(
   }
 
   // Send notification to requester (only if they provided email)
-  try {
-    const eventName =
-      request.event_type === "pronajem"
-        ? "Soukromá akce"
-        : request.event_name || "Akce";
-    if (!request.contact_email) throw new Error("No contact email");
-    await sendRequestStatusNotification(
-      request.contact_email,
-      parsed.data.status,
-      eventName,
-      request.date,
-      parsed.data.admin_note || null
-    );
-  } catch {
-    console.error("Failed to send status notification email");
+  let emailWarning: string | null = null;
+  if (request.contact_email) {
+    try {
+      const eventName =
+        request.event_type === "pronajem"
+          ? "Soukromá akce"
+          : request.event_name || "Akce";
+      await sendRequestStatusNotification(
+        request.contact_email,
+        parsed.data.status,
+        eventName,
+        request.date,
+        parsed.data.admin_note || null
+      );
+    } catch (e) {
+      console.error("Failed to send status notification email", e);
+      emailWarning = "Uloženo, ale e-mail žadateli se nepodařilo odeslat. Kontaktujte ho prosím přímo.";
+    }
   }
 
   revalidatePublicPages();
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, ...(emailWarning ? { warning: emailWarning } : {}) });
 }
 
 export async function DELETE(

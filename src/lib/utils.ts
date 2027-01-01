@@ -88,6 +88,10 @@ export function toPragueISO(dateStr: string, timeStr: string): string {
  * 0-based here, so >= 7). No manual "create season" step: seasons appear
  * automatically as the date advances.
  */
+export function calcAge(birthDate: string): number {
+  return Math.floor((Date.now() - new Date(birthDate).getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+}
+
 export function getSeasonList(now: Date = new Date(), floorStartYear = 2020): string[] {
   const currentStart = getMonthPrague(now) >= 7 ? getYearPrague(now) : getYearPrague(now) - 1;
   const topStart = currentStart + 1; // one season ahead, so the new season is always selectable

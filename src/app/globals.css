@@ -41,6 +41,9 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
+/* Small brand-red text is unreadable on dark surfaces (contrast 3:1) */
+[data-theme="dark"] .text-brand-red:is(.text-xs, .text-\[10px\]) { color: var(--color-brand-red-light); }
+
 html { scroll-behavior: smooth; }
 
 ::selection {
