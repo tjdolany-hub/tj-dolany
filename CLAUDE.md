@@ -132,12 +132,12 @@ All admin forms follow a consistent save/cancel pattern:
 
 Each resource has `src/app/api/{resource}/route.ts` (GET list, POST create) and `src/app/api/{resource}/[id]/route.ts` (GET one, PUT update, DELETE). All mutations:
 1. Validate with Zod schemas
-2. Check auth via `supabase.auth.getUser()`
+2. Check auth via `getStaffUser(supabase)` from `src/lib/auth.ts` (never bare `supabase.auth.getUser()`)
 3. Use `createServiceClient()` for DB operations
 4. Log via `logAudit()` after successful mutation
 5. Call `revalidatePublicPages()` to invalidate ISR cache
 
-Exception: `POST /api/rental-requests` is public (no auth) with in-memory rate limiting (3 req/hour per IP).
+Exception: `POST /api/rental-requests` is public (no auth) with rate limiting shared across instances via the database (`src/lib/rate-limit.ts`, migration 030).
 
 ### Audit Logging
 
@@ -153,11 +153,11 @@ Articles, matches, and calendar events use soft delete (`deleted_at` TIMESTAMPTZ
 
 ### Match Form Logic
 
-The match form uses "Domácí" and "Hosté" fields instead of a separate "Soupeř" + "Hrajeme doma" checkbox. If "Domácí" contains "Dolany" → `is_home = true`. Venue auto-fills with the home team name. **Only home matches create calendar events** (event_type "zapas"). The calendar and admin events page filter out away matches.
+The match form uses "Domácí" and "Hosté" fields instead of a separate "Soupeř" + "Hrajeme doma" checkbox. If "Domácí" contains "Dolany" → `is_home = true`. Venue auto-fills with the home team name. **Only home matches create calendar events** (event_type "zapas"), and only if no "Dolany - …" match event exists within ±12 h. A match number is auto-assigned only when a result is entered for the first time; autumn 2025 matches are intentionally unnumbered (the sequence starts at 2174 in spring 2026). The calendar and admin events page filter out away matches.
 
 ### Publish-to-Article Flow
 
-`POST /api/matches/[id]/publish` converts a match into a markdown article: generates title ("Dolany - Opponent 2:1"), body with lineup/scorers/cards (both Dolany and opponent)/summary/video, syncs match images to article images, and links via `match_results.article_id`. After publishing, a share dialog offers Facebook sharing and link copying.
+`POST /api/matches/[id]/publish` converts a match into a markdown article: generates title ("Dolany - Opponent 2:1"), body with lineup/scorers/cards (both Dolany and opponent)/summary/video, syncs match images to article images, and links via `match_results.article_id`. **Saving a match (`PUT`) never touches the linked article** — it may be hand-edited; only this endpoint (green "Aktualizovat článek" button) regenerates it. After publishing, a share dialog offers Facebook sharing and link copying.
 
 ### Facebook Share
 
@@ -232,7 +232,7 @@ Manually maintained in `src/types/database.ts` (not auto-generated from Supabase
 
 SQL migrations in `supabase/migrations/` (001–031). Run via Supabase CLI: `SUPABASE_ACCESS_TOKEN=... npx supabase db query --linked -f path/to/file.sql`. Project is linked to ref `qntvgaruysxgivospeoi`. Schema is SQL-first, not ORM-generated.
 
-Migration status: **026** (trigger blocking `profiles.role` self-escalation) — ✅ applied to prod. **027** (restrict content writes to `service_role` + `deleted_at` on public SELECT) — ✅ applied to prod (2026-07-02). **028** (`app_settings` / active season) — ✅ applied to prod. **029** (`site_visits` visitor counter) — ✅ applied to prod (2026-09-13, via SQL editor). **030** (no auto-editor profile on signup, no public photo listing, shared rate limiter) — ✅ applied to prod (2027-01-01, via SQL editor). **031** (attendance + birth dates hidden from anon, photo writes via service role only) — ⏳ not applied, **only after the matching code is deployed**. All content tables now expose exactly: `Auth users can read all …` (SELECT authenticated), `Public can read …` (SELECT public), `Service role can manage …` (ALL service_role) — direct PostgREST writes by editors are blocked; every mutation must go through a `createServiceClient()` API route.
+Migration status: **026** (trigger blocking `profiles.role` self-escalation) — ✅ applied to prod. **027** (restrict content writes to `service_role` + `deleted_at` on public SELECT) — ✅ applied to prod (2026-07-02). **028** (`app_settings` / active season) — ✅ applied to prod. **029** (`site_visits` visitor counter) — ✅ applied to prod (2026-09-13, via SQL editor). **030** (no auto-editor profile on signup, no public photo listing, shared rate limiter) — ✅ applied to prod (2027-01-01, via SQL editor). **031** (attendance + birth dates hidden from anon, photo writes via service role only) — ✅ applied to prod (2027-01-01, via SQL editor, after PR #5 was deployed). Anon can read only the granted `players` columns, so **public code must never `select("*")` from `players`**, and a new public column needs an explicit `GRANT SELECT (col) … TO anon`. All content tables now expose exactly: `Auth users can read all …` (SELECT authenticated), `Public can read …` (SELECT public), `Service role can manage …` (ALL service_role) — direct PostgREST writes by editors are blocked; every mutation must go through a `createServiceClient()` API route.
 
 ### Active season (admin-controlled)
 
